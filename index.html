@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>프로젝트 발표 평가 | AISHIFT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="topband"></div>
+
+<header class="head">
+  <div class="head-in">
+    <div>
+      <h1><span class="hl">프로젝트 발표 평가</span></h1>
+      <p class="sub">발표를 들으며 점수를 매기고, 좋은 발표의 요소를 체크하고, 피드백을 남기세요.</p>
+    </div>
+    <div class="brand"><img id="logo" alt="AISHIFT"><span>All rights reserved.</span></div>
+  </div>
+</header>
+
+<main class="sheet">
+
+  <section class="card info" aria-label="기본 정보">
+    <label class="f f-name"><span>발표자 이름</span><input id="presenter" type="text" placeholder="예: 김에이아이" autocomplete="off"></label>
+    <label class="f"><span>프로젝트 이름</span><input id="project" type="text" placeholder="예: 카드 공장 시뮬레이터" autocomplete="off"></label>
+    <label class="f"><span>평가자 이름</span><input id="evaluator" type="text" placeholder="평가하는 사람" autocomplete="off"></label>
+    <label class="f f-date"><span>평가 날짜</span><input id="date" type="date"></label>
+  </section>
+
+  <section aria-labelledby="h-score">
+    <h2 id="h-score"><span class="hl">1. 항목별 점수</span></h2>
+    <p class="hint">항목마다 1점(많이 아쉬움)부터 5점(매우 좋음)까지 고르세요. 합계는 100점 만점으로 계산됩니다.</p>
+    <div id="scores"></div>
+  </section>
+
+  <section aria-labelledby="h-check">
+    <h2 id="h-check"><span class="hl">2. 좋은 발표 체크리스트</span></h2>
+    <p class="hint">발표에서 실제로 확인한 것만 체크하세요.</p>
+    <div id="checks"></div>
+  </section>
+
+  <section aria-labelledby="h-fb">
+    <h2 id="h-fb"><span class="hl">3. 피드백</span></h2>
+    <label class="fb"><span class="sr">피드백</span><textarea id="fb" rows="7" placeholder="잘한 점, 아쉬운 점, 제안을 자유롭게 적어 주세요"></textarea></label>
+    <div class="saverow">
+      <button type="button" id="saveBtn" class="btn">저장</button>
+      <p id="fsStatus" class="fsstatus" role="status"></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="bar" role="region" aria-label="합계와 저장">
+  <div class="bar-in">
+    <div class="total"><small>총점</small><strong id="total">0</strong><em>/ 100</em><span id="grade" class="grade"></span></div>
+    <div class="prog" id="prog">체크 0 / 0</div>
+    <div class="acts">
+      <button type="button" id="histBtn" class="btn ghost">이전 평가</button>
+      <button type="button" id="reset" class="btn ghost">새 평가지</button>
+      <button type="button" id="pdf" class="btn">PDF로 저장</button>
+    </div>
+  </div>
+</footer>
+
+<div id="hist" class="hist" hidden>
+  <aside class="hist-panel" role="dialog" aria-modal="true" aria-labelledby="histTtl">
+    <div class="hist-head"><h2 id="histTtl"><span class="hl">이전 평가</span></h2><button type="button" id="histClose" class="btn ghost">닫기</button></div>
+    <div class="fsbox">
+      <div class="fsbox-t"><small>저장 폴더</small><b id="fsName">지정 안 됨</b></div>
+      <button type="button" id="fsChange" class="btn ghost sm">폴더 선택</button>
+      <label class="btn ghost sm imp">JSON 가져오기<input type="file" id="imp" accept=".json,application/json" multiple hidden></label>
+    </div>
+    <p class="hint">입력한 평가는 자동으로 기록됩니다. 누르면 그 평가로 돌아가 수정하고 PDF로 다시 저장할 수 있습니다.</p>
+    <ul id="histList" class="hist-list"></ul>
+  </aside>
+</div>
+
+<div id="start" class="hist start" hidden>
+  <div class="start-card" role="dialog" aria-modal="true" aria-labelledby="startTtl">
+    <h2 id="startTtl"><span class="hl">저장 폴더를 정해 주세요</span></h2>
+    <p>평가는 선택한 폴더에 <b>JSON 파일</b>로 저장됩니다. 평가 하나가 파일 하나이고, 다음에 열면 그 폴더의 기록을 불러옵니다.</p>
+    <div class="start-acts">
+      <button type="button" id="startResume" class="btn" hidden></button>
+      <button type="button" id="startPick" class="btn">폴더 선택</button>
+      <button type="button" id="startSkip" class="btn ghost">폴더 없이 시작</button>
+    </div>
+    <p class="hint">폴더 없이 시작하면 이 브라우저에만 기록되고, 저장 버튼을 눌러도 폴더에는 남지 않습니다.</p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="report" aria-hidden="true"></div>
+
+<script src="assets/logo.js"></script>
+<script src="lib/html2canvas.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
