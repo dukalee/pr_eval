@@ -379,18 +379,18 @@ $('#imp').addEventListener('change', e=>{ importFiles([...e.target.files]); e.ta
 addEventListener('pagehide', ()=>{ if(pending.size) flushFolder(); });
 
 /* ── PDF ── */
-function buildReport(){
-  const f = state.fields, t = totals();
+function buildReport(st=state){
+  const f = st.fields, t = totals(st);
   const val = k => esc(f[k]||'').trim();
   const fb = (title,k) => `<div class="r-fb"><h4>${title}</h4>${val(k)?`<p>${val(k)}</p>`:'<p class="empty">작성하지 않음</p>'}</div>`;
   const rows = CRITERIA.map((c,i)=>{
-    const s = state.scores[c.id]||0;
+    const s = st.scores[c.id]||0;
     return `<tr><td><b>${i+1}. ${c.name}</b></td><td><span class="dots">${[1,2,3,4,5].map(n=>`<i class="${n<=s?'on':''}"></i>`).join('')}</span></td><td style="text-align:right"><b>${s?s+' / 5':'-'}</b></td></tr>`;
   }).join('');
   const cards = CHECKS.map(g=>{
-    const n = g.items.filter(([id])=>state.checks[id]).length;
+    const n = g.items.filter(([id])=>st.checks[id]).length;
     return `<div class="r-chk"><h4><b>${g.title}</b><span>${n} / ${g.items.length}</span></h4><ul>${
-      g.items.map(([id,txt])=>`<li class="${state.checks[id]?'on':''}"><span class="mk"></span><span>${txt}</span></li>`).join('')}</ul></div>`;
+      g.items.map(([id,txt])=>`<li class="${st.checks[id]?'on':''}"><span class="mk"></span><span>${txt}</span></li>`).join('')}</ul></div>`;
   });
   const chksL = cards.filter((_,i)=>[0,1].includes(i)).join(''), chksR = cards.filter((_,i)=>i>1).join('');
   const brand = `<div class="brand"><img src="${window.LOGO}" alt="AISHIFT"><span>All rights reserved.</span></div>`;
@@ -403,7 +403,7 @@ function buildReport(){
       <div><small>평가자</small><b>${val('evaluator')||'-'}</b></div>
       <div><small>평가 날짜</small><b>${val('date')||'-'}</b></div>
     </div>
-    <div class="r-total"><span class="big">${t.sum}</span><span class="sm">/ 100점<br>${t.answered}/${CRITERIA.length}개 항목 평가 · 체크 ${checked()}/${CHECK_TOTAL}</span><span class="gr">${gradeOf(t.sum,t.answered)}</span></div>
+    <div class="r-total"><span class="big">${t.sum}</span><span class="sm">/ 100점<br>${t.answered}/${CRITERIA.length}개 항목 평가 · 체크 ${checked(st)}/${CHECK_TOTAL}</span><span class="gr">${gradeOf(t.sum,t.answered)}</span></div>
     <h3 class="r-h">항목별 점수</h3>
     <table class="r-tbl"><thead><tr><th>항목</th><th>점수</th><th style="text-align:right">1~5점</th></tr></thead><tbody>${rows}</tbody></table>
     <h3 class="r-h">좋은 발표 체크리스트</h3>
@@ -413,23 +413,31 @@ function buildReport(){
   </div>`;
 }
 
+const safeName = t => (t||'').trim().replace(/[\\/:*?"<>|]/g,'');
+async function renderPdf(list){   // 평가 하나 = A4 한 페이지
+  const host = $('#report'), W = 210, H = 297;
+  const pdf = new jspdf.jsPDF({unit:'mm', format:'a4', orientation:'portrait'});
+  try{
+    for(let i=0;i<list.length;i++){
+      host.innerHTML = buildReport(list[i]);
+      await document.fonts.ready;
+      await Promise.all([...host.querySelectorAll('img')].map(im=>im.decode().catch(()=>{})));
+      const cv = await html2canvas(host.querySelector('.pg'), {scale:2, backgroundColor:'#FAFBFF', useCORS:true, logging:false});
+      // 한 페이지 고정: 내용이 A4보다 길면 비율을 유지한 채 축소해서 맞춘다
+      let w = W, h = cv.height * W / cv.width;
+      if(h > H){ w = W * H / h; h = H; }
+      if(i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',(W-w)/2,0,w,h);
+    }
+  } finally { host.innerHTML = ''; }
+  return pdf;
+}
 async function savePdf(){
   if(!window.html2canvas || !window.jspdf){ toast('PDF 라이브러리를 불러오지 못했습니다. lib 폴더를 확인하세요'); return; }
   const btn = $('#pdf'); btn.disabled = true; btn.textContent = 'PDF 만드는 중…';
   try{
-    const host = $('#report'); host.innerHTML = buildReport();
-    await document.fonts.ready;
-    await Promise.all([...host.querySelectorAll('img')].map(i=>i.decode().catch(()=>{})));
-    const pdf = new jspdf.jsPDF({unit:'mm', format:'a4', orientation:'portrait'});
-    const W = 210, H = 297;
-    const cv = await html2canvas(host.querySelector('.pg'), {scale:2, backgroundColor:'#FAFBFF', useCORS:true, logging:false});
-    // 한 페이지 고정: 내용이 A4보다 길면 비율을 유지한 채 축소해서 맞춘다
-    let w = W, h = cv.height * W / cv.width;
-    if(h > H){ w = W * H / h; h = H; }
-    pdf.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',(W-w)/2,0,w,h);
-    host.innerHTML = '';
-    const clean = k => (state.fields[k]||'').trim().replace(/[\\/:*?"<>|]/g,'');
-    pdf.save(`${clean('presenter')||'발표자'}_${clean('project')||'프로젝트'}.pdf`);
+    const pdf = await renderPdf([state]);
+    pdf.save(`${safeName(state.fields.presenter)||'발표자'}_${safeName(state.fields.project)||'프로젝트'}.pdf`);
     toast('PDF를 저장했습니다');
   }catch(err){
     console.error(err); toast('PDF 저장에 실패했습니다. 다시 시도해 주세요');
@@ -437,6 +445,25 @@ async function savePdf(){
     btn.disabled = false; btn.textContent = 'PDF로 저장';
   }
 }
+async function saveAllPdf(){
+  if(!window.html2canvas || !window.jspdf){ toast('PDF 라이브러리를 불러오지 못했습니다. lib 폴더를 확인하세요'); return; }
+  save();
+  const list = savedItems();
+  if(!list.length){ toast('PDF로 저장할 평가가 없습니다'); return; }
+  const btn = $('#histPdf'); btn.disabled = true;
+  try{
+    btn.textContent = `PDF 만드는 중… (${list.length}개)`;
+    const pdf = await renderPdf(list);
+    const d = new Date(), p = n=>String(n).padStart(2,'0');
+    pdf.save(`평가_전체_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.pdf`);
+    toast(`평가 ${list.length}개를 PDF 한 파일로 저장했습니다`);
+  }catch(err){
+    console.error(err); toast('PDF 저장에 실패했습니다. 다시 시도해 주세요');
+  }finally{
+    btn.disabled = false; btn.textContent = '전체 PDF로 저장';
+  }
+}
+$('#histPdf').addEventListener('click', saveAllPdf);
 $('#pdf').addEventListener('click', savePdf);
 
 /* ── 시작 ── */
