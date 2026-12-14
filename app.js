@@ -445,11 +445,24 @@ async function savePdf(){
     btn.disabled = false; btn.textContent = 'PDF로 저장';
   }
 }
-async function saveAllPdf(){   // 기록된 평가를 각각 별도의 PDF 파일로 내려받는다
+async function saveAllPdf(){   // 기록된 평가를 각각 PDF로 만들어, 이름을 정한 폴더에 모아서 저장한다
   if(!window.html2canvas || !window.jspdf){ toast('PDF 라이브러리를 불러오지 못했습니다. lib 폴더를 확인하세요'); return; }
   save();
   const list = savedItems();
   if(!list.length){ toast('PDF로 저장할 평가가 없습니다'); return; }
+  const d = new Date(), p = n=>String(n).padStart(2,'0');
+  let target = null;
+  if(FS_OK){
+    let parent;
+    try{ parent = await showDirectoryPicker({id:'aishift-eval-pdf', mode:'readwrite'}); }   // 클릭 직후에 호출해야 허용됨
+    catch(e){ if(e.name!=='AbortError'){ console.error(e); toast(folderErrorMsg(e), 8000); } return; }
+    const def = `평가_PDF_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+    const input = prompt(`"${parent.name}" 안에 만들 폴더 이름을 입력하세요.`, def);
+    if(input===null) return;
+    const name = clean(input).replace(/^\.+/,'') || def;
+    try{ target = await parent.getDirectoryHandle(name, {create:true}); }
+    catch(e){ console.error(e); toast(`폴더를 만들지 못했습니다: ${e.message}`, 6000); return; }
+  }
   const btn = $('#histPdf'); btn.disabled = true;
   const names = new Map();
   let done = 0;
@@ -460,10 +473,17 @@ async function saveAllPdf(){   // 기록된 평가를 각각 별도의 PDF 파�
       let base = `${safeName(e.fields.presenter)||'발표자'}_${safeName(e.fields.project)||'프로젝트'}`;
       const c = (names.get(base)||0)+1; names.set(base, c);
       if(c>1) base += `_${c}`;                       // 이름이 같으면 번호를 붙여 덮어쓰기 방지
-      pdf.save(base+'.pdf'); done++;
-      await new Promise(r=>setTimeout(r, 400));      // 연속 다운로드가 막히지 않게 간격을 둔다
+      if(target){
+        const fh = await target.getFileHandle(base+'.pdf', {create:true});
+        const w = await fh.createWritable(); await w.write(pdf.output('blob')); await w.close();
+      } else {
+        pdf.save(base+'.pdf');
+        await new Promise(r=>setTimeout(r, 400));    // 폴더 저장을 못 쓰는 브라우저: 연속 다운로드 간격
+      }
+      done++;
     }
-    toast(`평가 ${done}개를 각각 PDF로 저장했습니다. 브라우저가 여러 파일 다운로드를 물으면 허용해 주세요`, 5000);
+    toast(target ? `평가 ${done}개를 "${target.name}" 폴더에 PDF로 저장했습니다`
+                 : `평가 ${done}개를 각각 PDF로 저장했습니다. 브라우저가 여러 파일 다운로드를 물으면 허용해 주세요`, 5000);
   }catch(err){
     console.error(err); toast(`PDF 저장에 실패했습니다 (${done}/${list.length}개 저장됨)`);
   }finally{
