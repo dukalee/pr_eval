@@ -199,7 +199,7 @@ $('#histList').addEventListener('click', async e=>{
   }
 });
 
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'),2600); }
+function toast(msg, ms=2600){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'),ms); }
 
 /* ── 폴더 저장: 평가 1개 = JSON 파일 1개 (File System Access API) ── */
 const FS_OK = 'showDirectoryPicker' in window;
@@ -304,12 +304,19 @@ async function useDir(h){
   const n = await loadFolder();
   toast(`"${h.name}" 폴더를 사용합니다` + (n ? ` · 기록 ${n}개를 불러왔습니다` : ''));
 }
+function folderErrorMsg(e){
+  if(e.name==='SecurityError') return '브라우저가 이 폴더를 허용하지 않습니다. 문서, 바탕화면, 다운로드 같은 기본 폴더 자체는 고를 수 없으니, 그 안에 새 폴더(예: 평가기록)를 만들어 선택해 주세요.';
+  if(e.name==='NotAllowedError') return '폴더 접근이 허용되지 않았습니다. 폴더를 선택한 뒤 나오는 "파일 보기/편집 허용" 창에서 허용을 눌러 주세요.';
+  return `폴더를 열지 못했습니다 (${e.name}: ${e.message}). 다른 폴더를 선택해 주세요.`;
+}
+function showStartErr(msg){ const el=$('#startErr'); el.textContent = msg||''; el.hidden = !msg; }
 async function pickFolder(){
+  showStartErr('');
   try{
     const h = await showDirectoryPicker({id:'aishift-eval', mode:'readwrite'});
     await useDir(h); return true;
   }catch(e){
-    if(e.name!=='AbortError'){ console.error(e); toast('폴더를 열지 못했습니다. 다른 폴더를 선택해 주세요'); }
+    if(e.name!=='AbortError'){ console.error(e); const m = folderErrorMsg(e); showStartErr(m); toast(m, 8000); }
     return false;
   }
 }
@@ -361,8 +368,9 @@ function showStart(){
 function hideStart(){ startEl.hidden = true; document.body.classList.remove('noscroll'); }
 $('#startPick').addEventListener('click', async()=>{ if(await pickFolder()) hideStart(); });
 $('#startResume').addEventListener('click', async()=>{
-  try{ if(await perm(pendingDir, true)){ await useDir(pendingDir); hideStart(); } else toast('폴더 접근이 허용되지 않았습니다'); }
-  catch(e){ console.error(e); toast('폴더를 열지 못했습니다. 폴더를 다시 선택해 주세요'); }
+  showStartErr('');
+  try{ if(await perm(pendingDir, true)){ await useDir(pendingDir); hideStart(); } else showStartErr('폴더 접근이 허용되지 않았습니다. 허용을 누르거나 폴더를 다시 선택해 주세요.'); }
+  catch(e){ console.error(e); showStartErr('저장된 폴더를 열지 못했습니다. 폴더 선택을 눌러 다시 지정해 주세요.'); }
 });
 $('#startSkip').addEventListener('click', ()=>{ sessionStorage.setItem('aishift-eval-skip','1'); hideStart(); updateFsUi(); });
 $('#fsChange').addEventListener('click', pickFolder);
