@@ -445,20 +445,27 @@ async function savePdf(){
     btn.disabled = false; btn.textContent = 'PDF로 저장';
   }
 }
-async function saveAllPdf(){
+async function saveAllPdf(){   // 기록된 평가를 각각 별도의 PDF 파일로 내려받는다
   if(!window.html2canvas || !window.jspdf){ toast('PDF 라이브러리를 불러오지 못했습니다. lib 폴더를 확인하세요'); return; }
   save();
   const list = savedItems();
   if(!list.length){ toast('PDF로 저장할 평가가 없습니다'); return; }
   const btn = $('#histPdf'); btn.disabled = true;
+  const names = new Map();
+  let done = 0;
   try{
-    btn.textContent = `PDF 만드는 중… (${list.length}개)`;
-    const pdf = await renderPdf(list);
-    const d = new Date(), p = n=>String(n).padStart(2,'0');
-    pdf.save(`평가_전체_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.pdf`);
-    toast(`평가 ${list.length}개를 PDF 한 파일로 저장했습니다`);
+    for(const e of list){
+      btn.textContent = `PDF 만드는 중… (${done+1}/${list.length})`;
+      const pdf = await renderPdf([e]);
+      let base = `${safeName(e.fields.presenter)||'발표자'}_${safeName(e.fields.project)||'프로젝트'}`;
+      const c = (names.get(base)||0)+1; names.set(base, c);
+      if(c>1) base += `_${c}`;                       // 이름이 같으면 번호를 붙여 덮어쓰기 방지
+      pdf.save(base+'.pdf'); done++;
+      await new Promise(r=>setTimeout(r, 400));      // 연속 다운로드가 막히지 않게 간격을 둔다
+    }
+    toast(`평가 ${done}개를 각각 PDF로 저장했습니다. 브라우저가 여러 파일 다운로드를 물으면 허용해 주세요`, 5000);
   }catch(err){
-    console.error(err); toast('PDF 저장에 실패했습니다. 다시 시도해 주세요');
+    console.error(err); toast(`PDF 저장에 실패했습니다 (${done}/${list.length}개 저장됨)`);
   }finally{
     btn.disabled = false; btn.textContent = '전체 PDF로 저장';
   }
